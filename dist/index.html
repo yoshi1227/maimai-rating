@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>maimai DX レート詳細ツール</title>
+<meta name="claude:search" content="maimai でらっくす NET で使うブックマークレットの導入ページ。maimai.net のスコアと譜面定数から、新曲枠15曲・旧曲枠35曲のレートを計算して一覧表示する。コードをコピーしてブックマークに登録する手順を、PC と Android 向けに載せている。音ゲーのレート計算機、レート対象曲ビューア。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14122a);--ink:light-dark(#1d1b33,#eceaf8);--sub:light-dark(#5b5876,#b2aed0);--hero:#2a1f6e;--pink:#ff4fa0;--cyan:#3fd9e8;--panel:light-dark(#f3f1fb,#211e3d);--line:light-dark(#dedbed,#37335c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+header{background:var(--hero);color:#fff;padding:36px 16px 40px}
+.w{max-width:1040px;margin:0 auto}
+h1{font-size:clamp(30px,6vw,48px);line-height:1.1;margin:0 0 10px;font-weight:800}
+header p{margin:0;color:#d9d4ff;max-width:640px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:center}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+.mock{background:#fff;color:#1d2033;border-radius:16px;padding:14px;box-shadow:0 16px 40px rgba(0,0,0,.35);font-size:13px}
+.mock b{font-weight:800}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0 10px}
+.cards div{background:#f3f1fb;border-radius:10px;padding:6px 8px;font-size:11px;color:#555}
+.cards b{display:block;font-size:20px;color:#1d2033}
+.cards div:first-child{background:var(--pink);color:#fff}.cards div:first-child b{color:#fff}
+.mock table{width:100%;border-collapse:collapse}
+.mock td{padding:4px 2px;border-bottom:1px solid #eee}.mock td.n{text-align:right;white-space:nowrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#9f51dc;margin-right:4px}
+.g{color:#2a7d3f;font-size:11px}
+.cap{font-size:12px;color:#c9c3f5;margin-top:8px}
+main{padding:8px 16px 48px}
+h2{font-size:24px;margin:36px 0 10px;line-height:1.2}
+.btn{font:inherit;font-weight:800;border:0;border-radius:12px;background:var(--pink);color:#fff;padding:12px 22px;min-height:44px;cursor:pointer}
+.btn:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+#msg{margin-left:10px;color:var(--sub)}
+textarea{width:100%;height:96px;font:13px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);color:var(--ink);margin-top:12px}
+.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr)}}
+.steps section{background:var(--panel);border-radius:14px;padding:16px 18px}
+.steps h3{margin:0 0 6px;font-size:18px}
+ol{margin:0;padding-left:1.3em}li{margin:4px 0}
+.note{color:var(--sub);font-size:14px}
+ul.note{padding-left:1.2em}
+a{color:var(--pink)}
+</style>
+</head>
+<body>
+<header><div class="w hero">
+  <div>
+    <h1>maimai DX<br>レート詳細ツール</h1>
+    <p>maimai でらっくす NET を開いてブックマークを押すだけ。全スコアを読み込んで、新曲枠15曲・旧曲枠35曲のレートと「あと何%で何レート上がるか」を一覧にします。</p>
+  </div>
+  <div>
+    <div class="mock" aria-label="表示イメージ">
+      <b>maimai DX レート詳細</b>
+      <div class="cards"><div>計算レート<b>15234</b></div><div>新曲枠<b>4612</b></div><div>旧曲枠<b>10622</b></div></div>
+      <table>
+        <tr><td><span class="dot"></span>サンプル曲A</td><td class="n">14.2</td><td class="n">100.5012%</td><td class="n"><b>320</b></td></tr>
+        <tr><td><span class="dot"></span>サンプル曲B</td><td class="n">14.0</td><td class="n">100.1320%</td><td class="n"><b>302</b><br><span class="g">100.5%で +11</span></td></tr>
+        <tr><td><span class="dot" style="background:#ff7b7b"></span>サンプル曲C</td><td class="n">13.9</td><td class="n">99.6544%</td><td class="n"><b>292</b><br><span class="g">100%で +7</span></td></tr>
+      </table>
+    </div>
+    <div class="cap">表示イメージ（数値はサンプル）</div>
+  </div>
+</div></header>
+
+<main class="w">
+  <h2>1. コードをコピー</h2>
+  <button class="btn" id="copy" type="button">ブックマークレットをコピー</button><span id="msg" role="status"></span>
+  <textarea id="code" readonly aria-label="ブックマークレットのコード"></textarea>
+
+  <h2>2. ブックマークに登録して使う</h2>
+  <div class="steps">
+    <section>
+      <h3>PC（Chrome / Edge）</h3>
+      <ol>
+        <li>ブックマークバーを右クリック →「ページを追加」</li>
+        <li>名前: <b>maimaiレート</b>、URL: コピーしたコードを貼り付けて保存</li>
+        <li><a href="https://maimaidx.jp/maimai-mobile/" target="_blank" rel="noopener">maimai でらっくす NET</a> にログインし、ホーム画面でブックマークをクリック</li>
+      </ol>
+    </section>
+    <section>
+      <h3>Android（Chrome）</h3>
+      <ol>
+        <li>適当なページを開いて ☆ でブックマーク →「編集」</li>
+        <li>名前を <b>maimaiレート</b> に、URL をコピーしたコードに置き換えて保存</li>
+        <li>maimai でらっくす NET にログインした状態で、アドレスバーに「maimaiレート」と入力し、候補に出たブックマーク（★）をタップ</li>
+      </ol>
+    </section>
+  </div>
+
+  <h2>動かないときは</h2>
+  <div class="steps">
+    <section>
+      <h3>登録した URL を確認</h3>
+      <ul class="note">
+        <li>ブックマークの「編集」で URL を見て、先頭が <code>javascript:</code> になっているか確認します。貼り付けたときに消えることがあるので、消えていたら手で打ち足します。</li>
+        <li>URL の最後が <code>})(document)</code> で終わっているか確認します（途中で切れているとコピー漏れです）。</li>
+      </ul>
+    </section>
+    <section>
+      <h3>テスト用ブックマークレット</h3>
+      <p class="note">これを別名（例: <b>mtest</b>）で登録し、maimai.net のホームで同じように実行します。「OK」と出ればブックマークレット自体は動く環境です。</p>
+      <button class="btn" id="copyTest" type="button">テスト用をコピー</button><span id="msgTest" role="status"></span>
+      <textarea id="test" readonly aria-label="テスト用ブックマークレット" style="height:44px"></textarea>
+    </section>
+  </div>
+
+  <h2>仕組みと注意</h2>
+  <ul class="note">
+    <li>ブックマークに登録するのは200文字ほどの起動用コードで、実行するたびに本体（GitHub で公開しているスクリプト）を読み込みます。ツールを直したときも登録し直す必要はありません（反映まで最大12時間ほどかかることがあります）。</li>
+    <li>maimai でらっくす NET の「楽曲スコア（ジャンル: ALL）」を BASIC〜Re:MASTER の5ページ分読み込みます。ID・パスワードは扱いません。</li>
+    <li>譜面定数は有志データ <a href="https://otoge-db.net/maimai/" target="_blank" rel="noopener">otoge-db</a> から取得します。定数が未登録の譜面はレベル表記から推定し、「?」を付けます。</li>
+    <li>レート = 定数 × 達成率（上限100.5%）× ランク係数 の切り捨て。新曲枠は otoge-db の最新バージョンの曲です。</li>
+    <li>maimai.net 側の表示レートとの差も表示します。差がある場合は定数データか新旧判定のずれが原因です。</li>
+    <li>楽曲スコアの閲覧に有料コース（スタンダードコース）が必要な場合があります。</li>
+  </ul>
+</main>
+
+<script>
+{
+  const code = "javascript:(d=>{let s=d.createElement('script');s.src='https://cdn.jsdelivr.net/gh/yoshi1227/maimai-rating@main/dist/maimai-rating.min.js?'+Date.now();d.body.append(s)})(document)";
+  const test = "javascript:alert('OK')";
+  const setup = (btnId, taId, msgId, text) => {
+    const ta = document.getElementById(taId);
+    const msg = document.getElementById(msgId);
+    ta.value = text;
+    document.getElementById(btnId).addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        msg.textContent = 'コピーしました';
+        return;
+      } catch (e) {}
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      msg.textContent = ok ? 'コピーしました' : '自動でコピーできませんでした。下の欄を長押し→全選択→コピーしてください';
+    });
+  };
+  setup('copy', 'code', 'msg', code);
+  setup('copyTest', 'test', 'msgTest', test);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+javascript:(d=>{let s=d.createElement('script');s.src='https://cdn.jsdelivr.net/gh/yoshi1227/maimai-rating@main/dist/maimai-rating.min.js?'+Date.now();d.body.append(s)})(document)
