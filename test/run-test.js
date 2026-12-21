@@ -48,7 +48,7 @@ const page = (items) => `<html><body>${items.map((x) => `
   p.on('pageerror', (e) => console.log('PAGEERROR', e));
   await p.goto('https://maimaidx.jp/maimai-mobile/home/');
   await p.evaluate((u) => { location.href = u; }, bm); // 実際のブックマークと同じく javascript: URL として実行
-  await p.waitForFunction(() => /取得完了|エラー/.test(document.querySelector('#mmr-overlay .mmr-status').textContent), null, { timeout: 30000 });
+  await p.waitForFunction(() => /取得完了|エラー/.test(document.querySelector('#mmr-overlay .mmr-status')?.textContent || ''), null, { timeout: 30000 });
   console.log(await p.textContent('#mmr-overlay .mmr-status'));
   const cards = await p.$$eval('#mmr-overlay .mmr-card b', (els) => els.map((e) => e.textContent));
   console.log('cards', cards);
