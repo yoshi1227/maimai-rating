@@ -14,7 +14,8 @@ for (const s of db) {
   for (const [pre, kind] of [['dx_lev_', 'dx'], ['lev_', 'std']]) {
     diffs.forEach((d, i) => {
       const lv = s[pre + d];
-      if (!lv || rnd() > 0.5) return;
+      if (!lv || i < 2) return;
+      if (rnd() > 0.5) { lists[i].push({ title: s.title, lv, kind, ach: null }); return; } // 未プレイ
       const ach = (95 + rnd() * 5.6).toFixed(4);
       lists[i].push({ title: s.title, lv, kind, ach });
       expected.push({ title: s.title, kind, diff: d, ach, c: s[pre + d + '_i'], lv, ver: s.version });
@@ -27,8 +28,8 @@ const page = (items) => `<html><body>${items.map((x) => `
 <img src="https://maimaidx.jp/maimai-mobile/img/music_${x.kind === 'dx' ? 'dx' : 'standard'}.png" class="music_kind_icon">
 <div class="music_lv_block f_r t_c f_14">${x.lv}</div>
 <div class="music_name_block t_l f_13 break">${x.title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>
-<div class="music_score_block w_120 t_r f_l f_12">${x.ach}%</div>
-<div class="music_score_block w_180 t_r f_l f_12">1,234 / 2,000</div></div></div>`).join('')}
+${x.ach ? `<div class="music_score_block w_120 t_r f_l f_12">${x.ach}%</div>
+<div class="music_score_block w_180 t_r f_l f_12">1,234 / 2,000</div>` : ''}</div></div>`).join('')}
 <div class="music_name_block">未プレイ曲</div></body></html>`;
 
 (async () => {
@@ -53,6 +54,9 @@ const page = (items) => `<html><body>${items.map((x) => `
   const cards = await p.$$eval('#mmr-overlay .mmr-card b', (els) => els.map((e) => e.textContent));
   console.log('cards', cards);
   console.log((await p.textContent('#mmr-overlay .mmr-note')).replace(/\s+/g, ' '));
+  const rec = await p.$$eval('#mmr-overlay h3 + table', (ts) => [...ts[0].querySelectorAll('tbody tr')].map((tr) => tr.innerText.replace(/\s+/g, ' ')));
+  console.log('recommend:\n' + rec.join('\n'));
+  const req = []; ctx.on('request', () => {});
   await p.screenshot({ path: path.join(__dirname, 'screenshot.png') });
   await browser.close();
 })();

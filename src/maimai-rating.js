@@ -2,9 +2,10 @@
  * maimai DX レート詳細ビューア（ブックマークレット本体）
  *
  * maimai でらっくす NET（maimaidx.jp / maimaidx-eng.com）にログインした状態で実行すると、
- *   1. 全難易度のスコア一覧（ジャンル別: ALL）を取得
+ *   1. EXPERT 以上のスコア一覧（ジャンル別: ALL）を取得
  *   2. 譜面定数を otoge-db の公開データから取得
  *   3. 新曲枠15曲 + 旧曲枠35曲 のレートを計算
+ *   4. 普段の達成率から、レート上げにおすすめの譜面を選ぶ
  * して、ページ上にオーバーレイで表示する。
  * ID・パスワードは一切扱わない（ブラウザのログイン状態をそのまま使う）。
  */
@@ -23,7 +24,10 @@
     { id: 3, key: 'mas', label: 'MASTER', color: '#9f51dc' },
     { id: 4, key: 'remas', label: 'Re:MASTER', color: '#c48fe8' },
   ];
+  // 読み込む難易度（BASIC / ADVANCED はレート対象になることがほぼ無いので省略）
+  const FETCH_DIFFS = DIFFS.filter((d) => d.id >= 2);
   const NEW_COUNT = 15;
+  const RECOMMEND_COUNT = 15;
   const OLD_COUNT = 35;
 
   // 達成率(×10000) の下限 → ランク名・係数(×10)
@@ -127,6 +131,7 @@
 #${OVERLAY_ID} .mmr-kind.std{background:#2b7de0}
 #${OVERLAY_ID} .mmr-next{font-size:11px;color:#2a7d3f;white-space:nowrap}
 #${OVERLAY_ID} tr.mmr-cand td{color:#777}
+#${OVERLAY_ID} .mmr-gain{color:#d0306f;font-size:15px}
 #${OVERLAY_ID} details{margin-top:8px}
 #${OVERLAY_ID} summary{cursor:pointer;font-size:13px;color:#335}
 </style>
@@ -169,7 +174,7 @@
     throw new Error('譜面定数データ（otoge-db）の取得に失敗しました: ' + (lastErr && lastErr.message));
   };
 
-  /** スコア一覧ページから、プレイ済みの譜面を取り出す */
+  /** スコア一覧ページから譜面を取り出す（未プレイは ach10k = null） */
   const parseScoreList = (doc, diff) => {
     const out = [];
     doc.querySelectorAll('.music_name_block').forEach((nameEl) => {
@@ -186,12 +191,14 @@
         const m = el.textContent.replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*%/);
         if (m && ach === null) ach = m[1];
       });
-      if (ach === null) return; // 未プレイ
       const kindImg = box.querySelector('img.music_kind_icon, img[src*="music_dx"], img[src*="music_standard"]');
       const src = kindImg ? kindImg.getAttribute('src') || '' : '';
       const kind = /music_dx/.test(src) ? 'dx' : /music_standard/.test(src) ? 'std' : '';
-      const [ip, fp = ''] = ach.split('.');
-      const ach10k = Number(ip) * 10000 + Number((fp + '0000').slice(0, 4));
+      let ach10k = null;
+      if (ach !== null) {
+        const [ip, fp = ''] = ach.split('.');
+        ach10k = Number(ip) * 10000 + Number((fp + '0000').slice(0, 4));
+      }
       out.push({ title, lv: lv.trim(), ach10k, kind, diff });
     });
     return out;
@@ -232,23 +239,24 @@
       /* 比較用なので失敗しても続行 */
     }
 
-    const played = [];
-    for (const d of DIFFS) {
+    const scraped = [];
+    for (const [i, d] of FETCH_DIFFS.entries()) {
       setStatus(`スコアを取得中… ${d.label}`);
       const doc = await fetchDoc(`record/musicGenre/search/?genre=99&diff=${d.id}`);
-      if (d.id === 0 && !doc.querySelector('.music_name_block')) {
+      if (i === 0 && !doc.querySelector('.music_name_block')) {
         throw new Error(
           'スコア一覧を読み取れませんでした。\nmaimai でらっくす NET にログインしているか確認してください（ログイン画面やエラー画面になっている可能性があります）。'
         );
       }
-      played.push(...parseScoreList(doc, d));
+      scraped.push(...parseScoreList(doc, d));
       await sleep(400); // サーバーに負担をかけないよう間隔をあける
     }
 
     setStatus('計算中…');
     const unknown = [];
     const charts = [];
-    for (const p of played) {
+    const unplayed = [];
+    for (const p of scraped) {
       const cands = dbByTitle.get(norm(p.title)) || [];
       const pick = (kind) => {
         const pre = kind === 'dx' ? 'dx_lev_' : 'lev_';
@@ -265,7 +273,7 @@
         const c = parseFloat(song[k.pre + p.diff.key + '_i']);
         if (Number.isFinite(c) && c > 0) const10 = Math.round(c * 10);
         isNew = Math.floor((Number(song.version) || 0) / 100) === curVer;
-      } else {
+      } else if (p.ach10k !== null) {
         unknown.push(p);
       }
       if (!const10) {
@@ -273,6 +281,11 @@
         est = true;
       }
       const kind = p.kind || (k ? k.kind : '');
+      if (p.ach10k === null) {
+        // 未プレイ: 定数がわかる譜面だけおすすめの対象にする
+        if (!est) unplayed.push({ ...p, kind, const10, est, isNew, rating: 0 });
+        continue;
+      }
       charts.push({ ...p, kind, const10, est, isNew, rating: songRating(const10, p.ach10k) });
     }
 
@@ -285,6 +298,54 @@
     const newSum = sum(newTop);
     const oldSum = sum(oldTop);
     const total = newSum + oldSum;
+
+    // ---------- おすすめ ----------
+    // 「同じくらいの定数の譜面で普段どのくらい取れているか」から、現実的な目標を決める
+    const skillAt = (c10, q) => {
+      for (const w of [2, 4, 6]) {
+        const near = charts.filter((c) => Math.abs(c.const10 - c10) <= w).map((c) => c.ach10k);
+        if (near.length >= 5 || (w === 6 && near.length >= 3)) {
+          near.sort((a, b) => a - b);
+          return near[Math.min(near.length - 1, Math.floor(near.length * q))];
+        }
+      }
+      return null;
+    };
+    const recommend = [];
+    for (const [isNew, top, count] of [
+      [true, newTop, NEW_COUNT],
+      [false, oldTop, OLD_COUNT],
+    ]) {
+      const floor = top.length >= count ? top[top.length - 1].rating : 0;
+      const pool = charts.filter((c) => c.isNew === isNew).concat(unplayed.filter((c) => c.isNew === isNew));
+      for (const c of pool) {
+        const inFrame = top.includes(c);
+        const base = inFrame ? c.rating : floor;
+        let target = null;
+        if (c.ach10k !== null) {
+          // プレイ済み: 普段の上振れ（上位25%）までのランクか、あと0.5%以内のランク（SSS+ 以外）を目標に
+          const reach = skillAt(c.const10, 0.75);
+          target = RANK_STEPS.find(
+            (st) =>
+              st > c.ach10k &&
+              songRating(c.const10, st) > base &&
+              ((reach !== null && st <= reach) || (st - c.ach10k <= 5000 && st < 1005000))
+          );
+        } else {
+          // 未プレイ: 同じくらいの定数で普段取れている達成率（中央値）以下で一番上のランク
+          const typical = skillAt(c.const10, 0.5);
+          if (typical !== null) {
+            target = [...RANK_STEPS].reverse().find((st) => st <= typical);
+          }
+        }
+        if (!target) continue;
+        const gain = songRating(c.const10, target) - base;
+        if (gain <= 0) continue;
+        recommend.push({ c, target, gain, inFrame, gap: c.ach10k === null ? null : target - c.ach10k });
+      }
+    }
+    recommend.sort((a, b) => b.gain - a.gain || (a.gap ?? 99999) - (b.gap ?? 99999) || b.c.const10 - a.c.const10);
+    const recTop = recommend.slice(0, RECOMMEND_COUNT);
 
     // ---------- 描画 ----------
     const kindTag = (k) => (k ? `<span class="mmr-kind ${k}">${k === 'dx' ? 'DX' : 'STD'}</span>` : '');
@@ -312,6 +373,29 @@
 <td class="n"><b>${c.rating}</b></td>
 <td>${next}</td></tr>`;
     };
+    const recRow = (r, i) => {
+      const c = r.c;
+      const how =
+        c.ach10k === null
+          ? '未プレイ'
+          : `${fmtAch(c.ach10k)}<br><small>あと${(r.gap / 10000).toFixed(4)}%</small>`;
+      const why = r.inFrame ? '枠内の更新' : c.ach10k === null ? '新しく枠入り' : '枠入り';
+      return `<tr>
+<td class="n">${i + 1}</td>
+<td class="t"><span class="mmr-diff" style="background:${c.diff.color}" title="${c.diff.label}"></span>${esc(c.title)}${kindTag(c.kind)}<br><small>${c.isNew ? '新曲枠' : '旧曲枠'}・${why}</small></td>
+<td class="n">${fmtConst(c.const10, c.est)}</td>
+<td class="n">${how}</td>
+<td class="n"><b>${fmtStep(r.target)}</b><br><small>${rankOf(r.target)[1]}</small></td>
+<td class="n"><b class="mmr-gain">+${r.gain}</b></td></tr>`;
+    };
+    const recSection = recTop.length
+      ? `
+<h3>レート上げのおすすめ<small>上がる幅が大きい順 ／ 全部達成すると最大 +${recTop.reduce((t, r) => t + r.gain, 0)}（同じ枠の入れ替えが重なると少し減ります）</small></h3>
+<table><thead><tr><th>#</th><th>曲名</th><th>定数</th><th>現在</th><th>目標</th><th>上昇</th></tr></thead>
+<tbody>${recTop.map(recRow).join('')}</tbody></table>
+<div class="mmr-note">目標は、同じくらいの定数の譜面で普段取れている達成率から決めています（プレイ済みは上振れライン、未プレイは平均的なライン）。</div>`
+      : '';
+
     const table = (top, all, count, label) => {
       const floor = top.length >= count ? top[top.length - 1].rating : 0;
       const cands = all.slice(count, count + 10);
@@ -346,10 +430,11 @@ ${
   <div class="mmr-card"><span>maimai.net 表示</span><b>${homeRating ?? '-'}</b></div>
 </div>
 <div class="mmr-note">${esc(diffNote)}<br>
-プレイ済み ${charts.length}譜面 ／ 新曲の判定: 譜面定数データの最新バージョン（${curVer}xx）の曲。
+プレイ済み ${charts.length}譜面（EXPERT 以上）／ 新曲の判定: 譜面定数データの最新バージョン（${curVer}xx）の曲。
 ${estCount ? `<br>定数データが無い ${estCount}譜面はレベルから推定しています（定数に「?」）。` : ''}
 ${unknown.length ? `<br>定数データに見つからない曲: ${unknown.length}譜面（${esc(unknown.slice(0, 5).map((u) => u.title).join(' / '))}${unknown.length > 5 ? ' ほか' : ''}）` : ''}
 </div>
+${recSection}
 ${table(newTop, newAll, NEW_COUNT, '新曲枠')}
 ${table(oldTop, oldAll, OLD_COUNT, '旧曲枠')}
 <div class="mmr-note">「次の目標」は、次のランク（S / S+ / SS / SS+ / SSS / SSS+）に上げたときに増えるレート。<br>
