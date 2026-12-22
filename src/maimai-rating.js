@@ -406,7 +406,7 @@
 <tbody>${top.map((c, i) => row(c, i)).join('')}</tbody></table>
 ${
   cands.length
-    ? `<details><summary>枠外の候補（次点 ${cands.length}曲）</summary><table><tbody>${cands
+    ? `<details><summary>枠のすぐ下の曲（プレイ済み・${count + 1}位〜${count + cands.length}位）</summary><table><tbody>${cands
         .map((c, i) => row(c, count + i, floor))
         .join('')}</tbody></table></details>`
     : ''
